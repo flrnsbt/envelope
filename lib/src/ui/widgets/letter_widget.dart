@@ -23,6 +23,7 @@ class LetterWidget extends StatelessWidget {
     this.textAlign = TextAlign.start,
     this.shadowOpacity = 1.0,
     this.content,
+    this.contentMargin,
   }) : assert(progress >= 0.0 && progress <= 1.0),
        // Letter content is either text, richText, or a widget.
        assert(richText == null || text == null),
@@ -46,6 +47,9 @@ class LetterWidget extends StatelessWidget {
   /// once the sheet is fully open.
   final Widget? content;
 
+  /// Optional inset around [content] within the sheet.
+  final EdgeInsetsGeometry? contentMargin;
+
   factory LetterWidget.unfolded({
     Key? key,
     required LetterUiSettings settings,
@@ -59,6 +63,7 @@ class LetterWidget extends StatelessWidget {
     TextAlign textAlign = TextAlign.start,
     double shadowOpacity = 1.0,
     Widget? content,
+    EdgeInsetsGeometry? contentMargin,
   }) {
     return LetterWidget(
       key: key,
@@ -74,6 +79,7 @@ class LetterWidget extends StatelessWidget {
       textAlign: textAlign,
       shadowOpacity: shadowOpacity,
       content: content,
+      contentMargin: contentMargin,
     );
   }
 
@@ -91,6 +97,7 @@ class LetterWidget extends StatelessWidget {
     TextAlign textAlign = TextAlign.start,
     double shadowOpacity = 1.0,
     Widget? content,
+    EdgeInsetsGeometry? contentMargin,
   }) {
     return LetterWidget(
       key: key,
@@ -107,6 +114,7 @@ class LetterWidget extends StatelessWidget {
       textAlign: textAlign,
       shadowOpacity: shadowOpacity,
       content: content,
+      contentMargin: contentMargin,
     );
   }
 
@@ -137,7 +145,9 @@ class LetterWidget extends StatelessWidget {
                 child: SizedBox(
                   width: width,
                   height: fullHeight,
-                  child: content,
+                  child: contentMargin == null
+                      ? content
+                      : Padding(padding: contentMargin!, child: content),
                 ),
               ),
             ),

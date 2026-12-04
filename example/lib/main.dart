@@ -435,7 +435,8 @@ class _PdfLetterDemoState extends State<_PdfLetterDemo>
 
 /// Demo 7: the animation is driven by an externally owned
 /// [AnimatedEnvelopeController] — taps do nothing
-/// (`enableGestures: false`), buttons control the state instead.
+/// (`enableOpenGesture` and `enableCloseGesture` are false), buttons control
+/// the state instead.
 class _ControlledDemo extends StatefulWidget {
   const new();
 
@@ -468,7 +469,8 @@ class _ControlledDemoState extends State<_ControlledDemo>
       children: [
         AnimatedEnvelopeWidget(
           controller: _controller,
-          enableGestures: false,
+          enableOpenGesture: false,
+          enableCloseGesture: false,
           letterText: 'This letter is controlled by buttons, not taps.',
         ),
         const SizedBox(height: 12),

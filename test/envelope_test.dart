@@ -40,6 +40,156 @@ void main() {
     );
   });
 
+  group('AnimatedEnvelopeWidget customization', () {
+    testWidgets('open and close gestures can be controlled independently', (
+      tester,
+    ) async {
+      final controller = AnimatedEnvelopeController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 100),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: AnimatedEnvelopeWidget(
+              controller: controller,
+              animationDuration: const Duration(milliseconds: 100),
+              enableOpenGesture: true,
+              enableCloseGesture: false,
+              letterText: 'Tap me',
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(AnimatedEnvelopeWidget));
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isTrue);
+
+      await tester.tap(find.byType(LetterWidget));
+      await tester.pumpAndSettle();
+      expect(controller.isOpen, isTrue);
+    });
+
+    testWidgets(
+      'opening can be disabled while letter closing remains enabled',
+      (tester) async {
+        final controller = AnimatedEnvelopeController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 100),
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: AnimatedEnvelopeWidget(
+                controller: controller,
+                animationDuration: const Duration(milliseconds: 100),
+                enableOpenGesture: false,
+                enableCloseGesture: true,
+                letterText: 'Tap me',
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byType(AnimatedEnvelopeWidget));
+        await tester.pumpAndSettle();
+        expect(controller.isClosed, isTrue);
+
+        controller.open();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(LetterWidget));
+        await tester.pumpAndSettle();
+        expect(controller.isClosed, isTrue);
+      },
+    );
+
+    testWidgets('letter gesture builder wraps each letter', (tester) async {
+      final controller = AnimatedEnvelopeController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 100),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: AnimatedEnvelopeWidget(
+              controller: controller,
+              letterGestureBuilder: (child) => KeyedSubtree(
+                key: const ValueKey('custom-letter-gesture'),
+                child: child,
+              ),
+              letterText: 'Custom gestures',
+            ),
+          ),
+        ),
+      );
+
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('custom-letter-gesture')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('letter content margin and envelope front widget are exposed', (
+      tester,
+    ) async {
+      const contentMargin = EdgeInsets.fromLTRB(12, 16, 20, 24);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(
+            children: [
+              LetterWidget.unfolded(
+                settings: const LetterUiSettings(),
+                width: 120,
+                fullHeight: 180,
+                contentMargin: contentMargin,
+                content: const SizedBox(key: ValueKey('margined-letter')),
+              ),
+              EnvelopeFrontWidget(
+                width: 160,
+                height: 90,
+                content: const SizedBox(key: ValueKey('front-overlay')),
+              ),
+              AnimatedEnvelopeWidget(
+                width: 160,
+                height: 90,
+                envelopeFrontContent: const SizedBox(
+                  key: ValueKey('animated-front-overlay'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final contentPadding = tester.widget<Padding>(
+        find.ancestor(
+          of: find.byKey(const ValueKey('margined-letter')),
+          matching: find.byType(Padding),
+        ),
+      );
+      expect(contentPadding.padding, contentMargin);
+      expect(find.byKey(const ValueKey('front-overlay')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('animated-front-overlay')),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('AnimatedEnvelopeController', () {
     testWidgets('open, close, toggle, and reset update state', (tester) async {
       final controller = AnimatedEnvelopeController(
@@ -436,10 +586,13 @@ void main() {
         const Size(796, 440),
       );
 
-      // Tap the left paper's center — 240px left of center, well outside
-      // the original 300px envelope width but inside the spread bounds.
+      // Tap the left paper's center, which is outside the original envelope
+      // width but inside the expanded spread bounds.
       final center = tester.getCenter(find.byType(AnimatedEnvelopeWidget));
-      await tester.tapAt(Offset(center.dx - 240, center.dy));
+      final leftPaper = find.byType(LetterWidget).first;
+      final leftPaperCenter = tester.getCenter(leftPaper);
+      expect(leftPaperCenter.dx, lessThan(center.dx - 150));
+      await tester.tapAt(leftPaperCenter);
       await tester.pumpAndSettle();
       expect(controller.isClosed, isTrue);
     });
@@ -490,53 +643,56 @@ void main() {
       expect(() => EnvelopeLetter(fullHeight: -10), throwsAssertionError);
     });
 
-    testWidgets(
-      'letters forwards per-sheet settings, fullHeight, richText, and content',
-      (tester) async {
-        const customSettings = LetterUiSettings(padding: 32);
-        const widgetDefaults = LetterUiSettings(padding: 16);
-        final controller = AnimatedEnvelopeController(
-          vsync: const TestVSync(),
-          duration: const Duration(milliseconds: 200),
-        );
-        addTearDown(controller.dispose);
+    testWidgets('letters forwards per-sheet settings, content, and margins', (
+      tester,
+    ) async {
+      const customSettings = LetterUiSettings(padding: 32);
+      const widgetDefaults = LetterUiSettings(padding: 16);
+      final controller = AnimatedEnvelopeController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 200),
+      );
+      addTearDown(controller.dispose);
 
-        await tester.pumpWidget(
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Center(
-              child: AnimatedEnvelopeWidget(
-                controller: controller,
-                letterUiSettings: widgetDefaults,
-                fullLetterHeight: 500,
-                letters: const [
-                  EnvelopeLetter(
-                    settings: customSettings,
-                    fullHeight: 360,
-                    richText: TextSpan(text: 'Rich sheet'),
-                  ),
-                  EnvelopeLetter(content: Text('Widget sheet')),
-                ],
-              ),
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: AnimatedEnvelopeWidget(
+              controller: controller,
+              letterUiSettings: widgetDefaults,
+              fullLetterHeight: 500,
+              letterContentMargin: const EdgeInsets.all(24),
+              letters: const [
+                EnvelopeLetter(
+                  settings: customSettings,
+                  fullHeight: 360,
+                  richText: TextSpan(text: 'Rich sheet'),
+                  contentMargin: EdgeInsets.all(8),
+                ),
+                EnvelopeLetter(content: Text('Widget sheet')),
+              ],
             ),
           ),
-        );
+        ),
+      );
 
-        controller.open();
-        await tester.pumpAndSettle();
+      controller.open();
+      await tester.pumpAndSettle();
 
-        final letters = tester
-            .widgetList<LetterWidget>(find.byType(LetterWidget))
-            .toList();
-        expect(letters, hasLength(2));
-        expect(letters[0].settings, customSettings);
-        expect(letters[0].fullHeight, 360);
-        expect(letters[0].richText, isNotNull);
-        expect(letters[1].settings, widgetDefaults);
-        expect(letters[1].fullHeight, 500);
-        expect(find.text('Widget sheet'), findsOneWidget);
-      },
-    );
+      final letters = tester
+          .widgetList<LetterWidget>(find.byType(LetterWidget))
+          .toList();
+      expect(letters, hasLength(2));
+      expect(letters[0].settings, customSettings);
+      expect(letters[0].fullHeight, 360);
+      expect(letters[0].richText, isNotNull);
+      expect(letters[0].contentMargin, const EdgeInsets.all(8));
+      expect(letters[1].settings, widgetDefaults);
+      expect(letters[1].fullHeight, 500);
+      expect(letters[1].contentMargin, const EdgeInsets.all(24));
+      expect(find.text('Widget sheet'), findsOneWidget);
+    });
 
     testWidgets(
       'letterActions stays hidden until the last paper in letters unfolds',

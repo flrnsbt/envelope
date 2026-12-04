@@ -17,6 +17,7 @@ class EnvelopeLetter {
     this.textStyle,
     this.textAlign = TextAlign.start,
     this.content,
+    this.contentMargin,
     this.fullHeight,
     this.actions,
     this.actionBarAlignment,
@@ -46,6 +47,9 @@ class EnvelopeLetter {
   /// Optional widget shown on the letter instead of [text] (e.g. rich
   /// content such as an image or PDF viewer).
   final Widget? content;
+
+  /// Optional inset around [content] within the sheet.
+  final EdgeInsetsGeometry? contentMargin;
 
   /// Unfolded height of this sheet in logical pixels. When null, the
   /// widget-level `fullLetterHeight` is used.

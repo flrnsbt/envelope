@@ -25,6 +25,7 @@ class AnimatedEnvelopeWidget extends StatefulWidget {
     this.letterTextStyle,
     this.letterTextAlign = TextAlign.start,
     this.letterContent,
+    this.letterContentMargin,
     this.letters,
     this.letterSpread = defaultLetterSpread,
     this.envelopeText,
@@ -36,9 +37,14 @@ class AnimatedEnvelopeWidget extends StatefulWidget {
     this.envelopeTextMaxLines,
     this.envelopeTextOverflow,
     this.envelopeTextMaxWidth,
+    this.envelopeFrontContent,
     this.animationDuration = const Duration(milliseconds: 3800),
     this.controller,
-    this.enableGestures = true,
+    this.enableOpenGesture = true,
+    this.enableCloseGesture = true,
+    this.letterGestureBuilder,
+    @Deprecated('Use enableOpenGesture and enableCloseGesture instead')
+    this.enableGestures,
     this.enableScaleAnimations = true,
     this.moveLetterToCenter = true,
     this.expandLayoutOnOpen = true,
@@ -69,6 +75,9 @@ class AnimatedEnvelopeWidget extends StatefulWidget {
   final TextAlign letterTextAlign;
   final Widget? letterContent;
 
+  /// Optional inset around the single-sheet [letterContent].
+  final EdgeInsetsGeometry? letterContentMargin;
+
   /// Papers inside the envelope. When non-empty, each entry is revealed
   /// one after another — it slides out and unfolds before the next
   /// paper starts — and they finish spread out side by side at the
@@ -97,6 +106,9 @@ class AnimatedEnvelopeWidget extends StatefulWidget {
   final int? envelopeTextMaxLines;
   final TextOverflow? envelopeTextOverflow;
   final double? envelopeTextMaxWidth;
+
+  /// Optional widget layered over the envelope front design.
+  final Widget? envelopeFrontContent;
   final Duration animationDuration;
 
   /// Optional external [AnimatedEnvelopeController] driving the
@@ -105,10 +117,20 @@ class AnimatedEnvelopeWidget extends StatefulWidget {
   /// opening/closing programmatically (e.g. `controller.open()`).
   final AnimatedEnvelopeController? controller;
 
-  /// Whether tap gestures are enabled: tapping the envelope toggles the
-  /// animation and tapping the revealed letter closes it. When false,
-  /// the widget is driven only by [controller] (or stays static).
-  final bool enableGestures;
+  /// Whether tapping a closed envelope starts the opening animation.
+  final bool enableOpenGesture;
+
+  /// Whether tapping a revealed letter starts the closing animation.
+  final bool enableCloseGesture;
+
+  /// Optionally wraps each animated letter to provide custom interactions,
+  /// such as pinch-to-zoom. The builder receives the complete sheet widget.
+  final Widget Function(Widget child)? letterGestureBuilder;
+
+  /// Legacy gesture switch. When provided, its value overrides both
+  /// [enableOpenGesture] and [enableCloseGesture].
+  @Deprecated('Use enableOpenGesture and enableCloseGesture instead')
+  final bool? enableGestures;
 
   /// Whether scale-based effects are enabled: the intro pop, the hover
   /// zoom and the letter's settle-scale. When false the widget only
@@ -345,6 +367,7 @@ class _AnimatedEnvelopeWidgetState extends State<AnimatedEnvelopeWidget>
         textStyle: widget.letterTextStyle,
         textAlign: widget.letterTextAlign,
         content: widget.letterContent,
+        contentMargin: widget.letterContentMargin,
       ),
     ];
   }
@@ -387,7 +410,9 @@ class _AnimatedEnvelopeWidgetState extends State<AnimatedEnvelopeWidget>
     required bool mergeEnvelopeActions,
     required double maxFullHeight,
   }) {
-    final canTapToClose = widget.enableGestures && _controller.value > 0.85;
+    final canTapToClose =
+        (widget.enableGestures ?? widget.enableCloseGesture) &&
+        _controller.value > 0.85;
     final fullHeight = spec.fullHeight ?? widget.fullLetterHeight;
 
     // Papers spread out side by side once they reach the center so
@@ -405,6 +430,19 @@ class _AnimatedEnvelopeWidgetState extends State<AnimatedEnvelopeWidget>
     final tilt = count > 1
         ? (index - (count - 1) / 2) * _paperTiltStep * fan
         : 0.0;
+    final spreadWidth =
+        widget.width * (1 + (count - 1) * widget.letterSpread) +
+        _spreadHorizontalPadding;
+    final spreadHeight =
+        maxFullHeight +
+        (count - 1) * _paperStackSpacing +
+        _spreadVerticalPadding;
+    final layerWidth = widget.expandLayoutOnOpen && count > 1
+        ? spreadWidth
+        : widget.width;
+    final layerHeight = widget.expandLayoutOnOpen && count > 1
+        ? spreadHeight
+        : fullHeight;
 
     Widget letterBody = LetterWidget(
       settings: spec.settings ?? widget.letterUiSettings,
@@ -419,10 +457,16 @@ class _AnimatedEnvelopeWidgetState extends State<AnimatedEnvelopeWidget>
       textStyle: spec.textStyle,
       textAlign: spec.textAlign,
       content: spec.content,
+      contentMargin: spec.contentMargin ?? widget.letterContentMargin,
       // Shadow fades in while the letter moves to center —
       // invisible inside the envelope so it doesn't show through.
       shadowOpacity: center.clamp(0.0, 1.0),
     );
+
+    final letterGestureBuilder = widget.letterGestureBuilder;
+    if (letterGestureBuilder != null) {
+      letterBody = letterGestureBuilder(letterBody);
+    }
 
     letterBody = _attachActionBars(
       letterBody: letterBody,
@@ -436,13 +480,22 @@ class _AnimatedEnvelopeWidgetState extends State<AnimatedEnvelopeWidget>
       key: ValueKey(index),
       maintainState: true,
       visible: visible,
-      child: GestureDetector(
-        onTap: canTapToClose ? _controller.close : null,
-        child: Transform.translate(
-          offset: Offset(dx, dy),
-          child: Transform.scale(
-            scale: letterScale,
-            child: Transform.rotate(angle: tilt, child: letterBody),
+      child: SizedBox(
+        width: layerWidth,
+        height: layerHeight,
+        child: Center(
+          child: Transform.translate(
+            offset: Offset(dx, dy),
+            child: Transform.scale(
+              scale: letterScale,
+              child: Transform.rotate(
+                angle: tilt,
+                child: GestureDetector(
+                  onTap: canTapToClose ? _controller.close : null,
+                  child: letterBody,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -842,6 +895,7 @@ class _AnimatedEnvelopeWidgetState extends State<AnimatedEnvelopeWidget>
             textMaxLines: widget.envelopeTextMaxLines,
             textOverflow: widget.envelopeTextOverflow,
             textMaxWidth: widget.envelopeTextMaxWidth,
+            content: widget.envelopeFrontContent,
           ),
           flap: EnvelopeFlapWidget(
             uiSettings: widget.envelopeUISettings,
@@ -880,10 +934,19 @@ class _AnimatedEnvelopeWidgetState extends State<AnimatedEnvelopeWidget>
           spreadSpacer = null;
         }
 
+        final legacyGestures = widget.enableGestures;
+        final canTapToOpen =
+            legacyGestures ?? (widget.enableOpenGesture && _controller.isClosed);
+        final canTapToClose =
+            (legacyGestures ?? widget.enableCloseGesture) &&
+            _controller.value > 0.85;
+        final onTap = legacyGestures == null
+            ? (canTapToOpen ? _controller.open : null)
+            : (legacyGestures ? _controller.toggle : null);
         return GestureDetector(
-          onTap: widget.enableGestures ? _controller.toggle : null,
+          onTap: onTap,
           child: MouseRegion(
-            cursor: widget.enableGestures && _isHovered
+            cursor: (canTapToOpen || canTapToClose) && _isHovered
                 ? SystemMouseCursors.click
                 : SystemMouseCursors.basic,
             onEnter: (_) => setState(() => _isHovered = true),

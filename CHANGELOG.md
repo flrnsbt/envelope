@@ -1,3 +1,11 @@
+## 0.0.2
+
+* Open and close gestures can be enabled independently; the deprecated
+  `enableGestures` option remains available for compatibility.
+* Letter content widgets support optional margins, and custom widgets can be
+  layered over the envelope front.
+* Custom letter gesture wrappers can add interactions such as pinch-to-zoom.
+
 ## 0.0.1
 
 * Initial release.

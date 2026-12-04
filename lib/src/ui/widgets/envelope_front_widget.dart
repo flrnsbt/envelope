@@ -23,6 +23,7 @@ class EnvelopeFrontWidget extends StatelessWidget {
     this.textMaxLines,
     this.textOverflow,
     this.textMaxWidth,
+    this.content,
   }) : assert(waxSealProgress >= 0 && waxSealProgress <= 1),
        assert(richText == null || text == null);
 
@@ -40,6 +41,9 @@ class EnvelopeFrontWidget extends StatelessWidget {
   final int? textMaxLines;
   final TextOverflow? textOverflow;
   final double? textMaxWidth;
+
+  /// Optional widget painted above the envelope front design.
+  final Widget? content;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +63,9 @@ class EnvelopeFrontWidget extends StatelessWidget {
         textOverflow: textOverflow,
         textMaxWidth: textMaxWidth,
       ),
+      child: content == null
+          ? null
+          : SizedBox(width: width, height: height, child: content),
     );
   }
 }

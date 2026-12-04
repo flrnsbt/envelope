@@ -17,7 +17,9 @@ your browser (WASM build hosted on GitHub Pages).
 - Envelope address text and letter text, with `TextStyle`, alignment, and rich
   text (`InlineSpan`) options.
 - A custom widget can be displayed as the fully unfolded letter content, for
-  example a document viewer or a form.
+  example a document viewer or a form, with optional content margins.
+- A custom widget can be layered over the envelope front, and letter gestures
+  can be extended with a wrapper such as `InteractiveViewer`.
 - Configurable paper colors, borders, corners, shadows, ruled lines, and fold
   crease through `EnvelopeUiSettings` and `LetterUiSettings`.
 - Optional stationery-style action buttons around the opened letter and a
@@ -161,7 +163,9 @@ Widget buildStaticEnvelopes() {
 For a custom animation or composition, use `EnvelopeBackWidget`,
 `EnvelopeFrontWidget`, `EnvelopeFlapWidget`, `WaxSealWidget`, and `LetterWidget`
 as separate layers. `LetterWidget.folded` and `LetterWidget.unfolded` are
-convenience constructors for the two static letter states.
+convenience constructors for the two static letter states. `EnvelopeFrontWidget`
+accepts a `content` widget to layer custom decoration or artwork over its
+painted design.
 
 ### Rich text and custom letter content
 
@@ -198,13 +202,15 @@ Widget buildRichLetter() => AnimatedEnvelopeWidget(
 
 `letterContent` is constrained to the letter's full size and fades in as the
 sheet finishes unfolding. While the sheet is folded, pointer events on this
-content are ignored.
+content are ignored. Set `letterContentMargin` to inset the widget; the same
+option is available per sheet as `EnvelopeLetter.contentMargin`. These margins
+affect widget content, not text rendered by the painter.
 
 ### Multiple papers inside one envelope
 
 Pass `letters` to put several sheets inside the same envelope. Each
 `EnvelopeLetter` accepts its own `settings`, `text`/`richText`, `textStyle`,
-`textAlign`, `content`, `fullHeight`, and per-sheet `actions`
+`textAlign`, `content`, `contentMargin`, `fullHeight`, and per-sheet `actions`
 (`actionBarAlignment`, `actionBarSpacing`, `actionSpacing`); unset fields
 fall back to the widget-level defaults (`letterUiSettings`,
 `fullLetterHeight`, `letterActionBarAlignment`, `letterActionBarSpacing`,
@@ -323,7 +329,8 @@ class _ControlledLetterState extends State<ControlledLetter>
       children: [
         AnimatedEnvelopeWidget(
           controller: _controller,
-          enableGestures: false,
+          enableOpenGesture: false,
+          enableCloseGesture: false,
           letterText: 'Opened by the buttons below.',
         ),
         Row(
@@ -380,8 +387,12 @@ an app's layout:
 
 - `animationDuration` sets the duration of the full open or close sequence
   (default: 3800 milliseconds).
-- `enableGestures` enables tapping the envelope to toggle and tapping the
-  revealed letter to close it (default: `true`).
+- `enableOpenGesture` enables tapping a closed envelope to open it (default:
+  `true`); `enableCloseGesture` independently enables tapping a revealed letter
+  to close it (default: `true`). The deprecated `enableGestures` option, when
+  supplied, overrides both and retains the previous toggle-on-envelope behavior.
+- `letterGestureBuilder` optionally wraps each letter widget to add custom
+  interactions, for example `InteractiveViewer` for pinch-to-zoom.
 - `enableScaleAnimations` controls the intro, hover, and letter scale effects
   (default: `true`).
 - `moveLetterToCenter` moves the lifted letter to the center of the envelope
