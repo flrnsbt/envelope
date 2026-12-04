@@ -1,0 +1,25 @@
+name: envelope
+description: A Flutter package for customizable animated and static envelopes, wax seals, and letters.
+version: 0.0.1
+
+topics:
+  - flutter
+  - animation
+  - custom-painter
+  - widgets
+  - stationery
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=1.17.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
