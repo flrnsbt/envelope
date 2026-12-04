@@ -13,6 +13,8 @@ environment:
   sdk: ^3.14.0
   flutter: ">=1.17.0"
 
+license: MIT
+
 dependencies:
   flutter:
     sdk: flutter
