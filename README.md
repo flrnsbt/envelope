@@ -22,6 +22,8 @@ your browser (WASM build hosted on GitHub Pages).
   crease through `EnvelopeUiSettings` and `LetterUiSettings`.
 - Optional stationery-style action buttons around the opened letter and a
   replaceable wax-seal painter.
+- Multiple papers inside one envelope (`letters` / `EnvelopeLetter`), revealed
+  sequentially and spread out side by side with configurable `letterSpread`.
 - Static closed/open envelope and folded/unfolded letter widgets for custom
   layouts.
 
@@ -198,6 +200,46 @@ Widget buildRichLetter() => AnimatedEnvelopeWidget(
 sheet finishes unfolding. While the sheet is folded, pointer events on this
 content are ignored.
 
+### Multiple papers inside one envelope
+
+Pass `letters` to put several sheets inside the same envelope. Each
+`EnvelopeLetter` accepts its own `settings`, `text`/`richText`, `textStyle`,
+`textAlign`, `content`, `fullHeight`, and per-sheet `actions`
+(`actionBarAlignment`, `actionBarSpacing`, `actionSpacing`); unset fields
+fall back to the widget-level defaults (`letterUiSettings`,
+`fullLetterHeight`, `letterActionBarAlignment`, `letterActionBarSpacing`,
+and `letterActionSpacing`). Widget-level `letterActions` anchors to the
+outermost corner of the spread (leftmost sheet for `topLeft`/`bottomLeft`,
+rightmost sheet for `topRight`/`bottomRight`).
+
+```dart
+Widget buildStackedEnvelope() => AnimatedEnvelopeWidget(
+  envelopeText: 'Three sheets inside',
+  letters: const [
+    EnvelopeLetter(text: 'Cover note'),
+    EnvelopeLetter(text: 'Second sheet', fullHeight: 560),
+    EnvelopeLetter(richText: TextSpan(text: 'Third sheet')),
+  ],
+);
+```
+
+The papers are revealed one after another — each slides out and unfolds
+before the next one starts — and finish spread out side by side at the
+center so every sheet stays readable. `letterSpread` controls the spacing
+between adjacent papers as a fraction of the letter width: `1.0` places
+pages edge to edge, values below `1.0` overlap them, and values above `1.0`
+leave clear gaps (the default is `0.55`). When `letters` is null or empty,
+the single-letter parameters (`letterText`, `letterRichText`,
+`letterContent`, …) are used instead.
+
+Because Flutter only delivers pointer events inside a widget's layout
+bounds, the opened layout grows to cover the whole spread so every paper
+stays tappable. With `expandLayoutOnOpen: false` the widget keeps its fixed
+footprint by design, so only the parts overlapping the envelope receive
+gestures. When combining multiple papers with `letterActions` or per-sheet
+`EnvelopeLetter.actions`, set `letterSpread` to at least `1.0` so papers do
+not overlap the action bars.
+
 ### Styling
 
 Pass settings objects to customize the paper, borders, and shadows. Both
@@ -359,6 +401,7 @@ Import `package:envelope/envelope.dart` to access the package's public API:
 | --- | --- |
 | `AnimatedEnvelopeWidget` | Animated envelope and letter composition. |
 | `AnimatedEnvelopeController` | Programmatic animation control and status. |
+| `EnvelopeLetter` | Per-sheet configuration for multi-paper envelopes (`AnimatedEnvelopeWidget.letters`). |
 | `EnvelopeWidget` | Static envelope; includes `closed` and `opened` constructors. |
 | `LetterWidget` | Letter painter widget; includes `folded` and `unfolded` constructors. |
 | `EnvelopeBackWidget`, `EnvelopeFrontWidget`, `EnvelopeFlapWidget` | Individual envelope layers for custom compositions. |

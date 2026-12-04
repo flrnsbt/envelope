@@ -249,6 +249,60 @@ class GalleryPage extends StatelessWidget {
                   'fixed in place while the letter overflows smoothly.',
             ),
           ),
+          const _DemoSection(
+            title: '12. Multiple papers — revealed one after another',
+            child: AnimatedEnvelopeWidget(
+              envelopeText: 'Three sheets inside',
+              letters: [
+                EnvelopeLetter(
+                  text:
+                      'First sheet — a cover note.\n\n'
+                      'It slides out and unfolds before the next '
+                      'paper starts.',
+                ),
+                EnvelopeLetter(
+                  settings: LetterUiSettings(
+                    color: Color(0xFFFFF6E5),
+                    secondaryColor: Color(0xFFF3E3C2),
+                    ruledLineColor: Color(0xFFE3CFA8),
+                    borderColor: Color(0xFFD4B98A),
+                    innerBorderColor: Color(0xFFE8D6B4),
+                  ),
+                  text:
+                      'Second sheet — different stationery.\n\n'
+                      'Each `EnvelopeLetter` can carry its own '
+                      'settings, text style, or widget content.',
+                  textStyle: TextStyle(
+                    fontSize: 18,
+                    height: 1.5,
+                    color: Color(0xFF6B4E1F),
+                  ),
+                ),
+                EnvelopeLetter(
+                  fullHeight: 560,
+                  text:
+                      'Third sheet — a shorter page.\n\n'
+                      'Opened papers spread out side by side.',
+                ),
+              ],
+            ),
+          ),
+          const _DemoSection(
+            title: '13. Clear spacing between papers (letterSpread: 1.15)',
+            child: AnimatedEnvelopeWidget(
+              letterSpread: 1.15,
+              envelopeText: 'Gaps between sheets',
+              letters: [
+                EnvelopeLetter(text: 'First sheet'),
+                EnvelopeLetter(text: 'Second sheet'),
+                EnvelopeLetter(text: 'Third sheet'),
+              ],
+            ),
+          ),
+          const _DemoSection(
+            title: '14. Action bars with multiple pages',
+            child: _MultiPageActionBarDemo(),
+          ),
         ],
       ),
     );
@@ -477,17 +531,9 @@ class _ActionBarDemoState extends State<_ActionBarDemo>
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: LetterActionBarAlignment.values.map((corner) {
-            return ChoiceChip(
-              label: Text(corner.name),
-              selected: _alignment == corner,
-              onSelected: (_) => setState(() => _alignment = corner),
-            );
-          }).toList(),
+        _CornerAlignmentSelector(
+          selected: _alignment,
+          onSelected: (corner) => setState(() => _alignment = corner),
         ),
         const SizedBox(height: 16),
         AnimatedEnvelopeWidget(
@@ -519,6 +565,180 @@ class _ActionBarDemoState extends State<_ActionBarDemo>
               onPressed: () => _showNotice('Share action tapped'),
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _CornerAlignmentSelector extends StatelessWidget {
+  const _CornerAlignmentSelector({
+    this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String? label;
+  final LetterActionBarAlignment selected;
+  final ValueChanged<LetterActionBarAlignment> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final chips = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      children: LetterActionBarAlignment.values.map((corner) {
+        return ChoiceChip(
+          label: Text(corner.name),
+          selected: selected == corner,
+          onSelected: (_) => onSelected(corner),
+        );
+      }).toList(),
+    );
+
+    if (label == null) return chips;
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(label!, style: Theme.of(context).textTheme.labelLarge),
+        chips,
+      ],
+    );
+  }
+}
+
+/// Demo 14: multi-page envelope combining a global outer-corner close
+/// action with per-sheet [EnvelopeLetter.actions] and independent alignments.
+class _MultiPageActionBarDemo extends StatefulWidget {
+  const new();
+
+  @override
+  State<_MultiPageActionBarDemo> createState() =>
+      _MultiPageActionBarDemoState();
+}
+
+class _MultiPageActionBarDemoState extends State<_MultiPageActionBarDemo>
+    with SingleTickerProviderStateMixin {
+  late final AnimatedEnvelopeController _controller;
+  final List<LetterActionBarAlignment> _alignments = [
+    LetterActionBarAlignment.topLeft,
+    LetterActionBarAlignment.bottomRight,
+    LetterActionBarAlignment.bottomLeft,
+  ];
+  bool _isFavorite = false;
+  bool _isBookmarked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimatedEnvelopeController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3600),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _showNotice(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < _alignments.length; i++) ...[
+          _CornerAlignmentSelector(
+            label: 'Page ${i + 1}:',
+            selected: _alignments[i],
+            onSelected: (corner) => setState(() => _alignments[i] = corner),
+          ),
+          if (i < _alignments.length - 1) const SizedBox(height: 8),
+        ],
+        const SizedBox(height: 16),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 112),
+          child: AnimatedEnvelopeWidget(
+            controller: _controller,
+            width: 240,
+            height: 145,
+            fullLetterHeight: 370,
+            waxSealSize: 38,
+            letterSpread: 1.48,
+            letterActionBarAlignment: LetterActionBarAlignment.topRight,
+            envelopeText: 'Open for per-page action bars',
+            letterActions: [
+              LetterActionButton(
+                icon: Icons.close,
+                semanticLabel: 'Close multi-page envelope',
+                onPressed: _controller.close,
+              ),
+            ],
+            letters: [
+              EnvelopeLetter(
+                text:
+                    'Page 1 (${_alignments[0].name})\n\n'
+                    'Has its own alignment and favorite toggle.',
+                actionBarAlignment: _alignments[0],
+                actions: [
+                  LetterActionButton(
+                    icon: _isFavorite ? Icons.favorite : Icons.favorite_border,
+                    iconColor: _isFavorite
+                        ? const Color(0xFF9E1B1B)
+                        : const Color(0xFF3B3128),
+                    semanticLabel: 'Favorite page 1',
+                    onPressed: () => setState(() => _isFavorite = !_isFavorite),
+                  ),
+                ],
+              ),
+              EnvelopeLetter(
+                text:
+                    'Page 2 (${_alignments[1].name})\n\n'
+                    'Has its own alignment, bookmark, and share actions.',
+                actionBarAlignment: _alignments[1],
+                actions: [
+                  LetterActionButton(
+                    icon: _isBookmarked
+                        ? Icons.bookmark
+                        : Icons.bookmark_border,
+                    semanticLabel: 'Bookmark page 2',
+                    onPressed: () =>
+                        setState(() => _isBookmarked = !_isBookmarked),
+                  ),
+                  LetterActionButton(
+                    icon: Icons.share_outlined,
+                    semanticLabel: 'Share page 2',
+                    onPressed: () => _showNotice('Shared page 2'),
+                  ),
+                ],
+              ),
+              EnvelopeLetter(
+                text:
+                    'Page 3 (${_alignments[2].name})\n\n'
+                    'Has its own alignment and download action; close is global '
+                    'at the outer top-right.',
+                actionBarAlignment: _alignments[2],
+                actions: [
+                  LetterActionButton(
+                    icon: Icons.download_outlined,
+                    semanticLabel: 'Download page 3',
+                    onPressed: () => _showNotice('Downloaded page 3'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );

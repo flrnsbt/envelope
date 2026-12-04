@@ -1,3 +1,4 @@
+export 'src/data/envelope_letter.dart';
 export 'src/data/envelope_ui_settings.dart';
 export 'src/data/letter_ui_settings.dart';
 export 'src/ui/painters/envelope/wax_seal_painter.dart';

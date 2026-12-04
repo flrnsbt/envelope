@@ -347,6 +347,814 @@ void main() {
       );
     });
 
+    testWidgets('letters reveals multiple papers one after another', (
+      tester,
+    ) async {
+      final controller = AnimatedEnvelopeController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 600),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: AnimatedEnvelopeWidget(
+              controller: controller,
+              letters: const [
+                EnvelopeLetter(text: 'First paper'),
+                EnvelopeLetter(text: 'Second paper'),
+                EnvelopeLetter(text: 'Third paper'),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      List<double> progresses() => tester
+          .widgetList<LetterWidget>(find.byType(LetterWidget))
+          .map((letter) => letter.progress)
+          .toList();
+
+      controller.value = 0.60;
+      await tester.pump();
+      // Exactly one paper fully unfolded while the others haven't
+      // started (layer order differs mid-animation, so compare counts).
+      final midProgresses = progresses();
+      expect(midProgresses.where((p) => p == 1.0).length, 1);
+      expect(midProgresses.where((p) => p == 0.0).length, 2);
+
+      controller.open();
+      await tester.pumpAndSettle();
+      expect(progresses(), [1.0, 1.0, 1.0]);
+      expect(find.byType(LetterWidget), findsNWidgets(3));
+    });
+
+    testWidgets('spread papers receive taps outside envelope bounds', (
+      tester,
+    ) async {
+      final controller = AnimatedEnvelopeController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 200),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: AnimatedEnvelopeWidget(
+              controller: controller,
+              width: 300,
+              height: 180,
+              fullLetterHeight: 400,
+              letterSpread: 0.8,
+              letters: const [
+                EnvelopeLetter(text: 'Left'),
+                EnvelopeLetter(text: 'Middle'),
+                EnvelopeLetter(text: 'Right'),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      // Closed: the widget keeps the envelope footprint.
+      expect(
+        tester.getSize(find.byType(AnimatedEnvelopeWidget)),
+        const Size(300, 180),
+      );
+
+      controller.open();
+      await tester.pumpAndSettle();
+
+      // Open: layout grows to cover the whole spread
+      // (300 * (1 + 2 * 0.8) + 16 = 796, 400 + 2 * 8 + 24 = 440).
+      expect(
+        tester.getSize(find.byType(AnimatedEnvelopeWidget)),
+        const Size(796, 440),
+      );
+
+      // Tap the left paper's center — 240px left of center, well outside
+      // the original 300px envelope width but inside the spread bounds.
+      final center = tester.getCenter(find.byType(AnimatedEnvelopeWidget));
+      await tester.tapAt(Offset(center.dx - 240, center.dy));
+      await tester.pumpAndSettle();
+      expect(controller.isClosed, isTrue);
+    });
+
+    testWidgets('letters falls back to single-letter params when empty', (
+      tester,
+    ) async {
+      final controller = AnimatedEnvelopeController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 200),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: AnimatedEnvelopeWidget(
+              controller: controller,
+              letters: const [],
+              letterText: 'Legacy letter',
+            ),
+          ),
+        ),
+      );
+
+      controller.open();
+      await tester.pumpAndSettle();
+
+      final letter = tester.widget<LetterWidget>(find.byType(LetterWidget));
+      expect(letter.progress, 1.0);
+      expect(letter.text, 'Legacy letter');
+    });
+
+    test('EnvelopeLetter validates mutually exclusive content and height', () {
+      expect(
+        () => EnvelopeLetter(
+          text: 'A',
+          richText: const TextSpan(text: 'B'),
+        ),
+        throwsAssertionError,
+      );
+      expect(
+        () => EnvelopeLetter(text: 'A', content: const SizedBox()),
+        throwsAssertionError,
+      );
+      expect(() => EnvelopeLetter(fullHeight: 0), throwsAssertionError);
+      expect(() => EnvelopeLetter(fullHeight: -10), throwsAssertionError);
+    });
+
+    testWidgets(
+      'letters forwards per-sheet settings, fullHeight, richText, and content',
+      (tester) async {
+        const customSettings = LetterUiSettings(padding: 32);
+        const widgetDefaults = LetterUiSettings(padding: 16);
+        final controller = AnimatedEnvelopeController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 200),
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: AnimatedEnvelopeWidget(
+                controller: controller,
+                letterUiSettings: widgetDefaults,
+                fullLetterHeight: 500,
+                letters: const [
+                  EnvelopeLetter(
+                    settings: customSettings,
+                    fullHeight: 360,
+                    richText: TextSpan(text: 'Rich sheet'),
+                  ),
+                  EnvelopeLetter(content: Text('Widget sheet')),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        controller.open();
+        await tester.pumpAndSettle();
+
+        final letters = tester
+            .widgetList<LetterWidget>(find.byType(LetterWidget))
+            .toList();
+        expect(letters, hasLength(2));
+        expect(letters[0].settings, customSettings);
+        expect(letters[0].fullHeight, 360);
+        expect(letters[0].richText, isNotNull);
+        expect(letters[1].settings, widgetDefaults);
+        expect(letters[1].fullHeight, 500);
+        expect(find.text('Widget sheet'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'letterActions stays hidden until the last paper in letters unfolds',
+      (tester) async {
+        final controller = AnimatedEnvelopeController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 200),
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Overlay(
+              initialEntries: [
+                OverlayEntry(
+                  builder: (context) => Center(
+                    child: AnimatedEnvelopeWidget(
+                      controller: controller,
+                      letterSpread: 1.0,
+                      letters: const [
+                        EnvelopeLetter(text: 'First'),
+                        EnvelopeLetter(text: 'Second'),
+                        EnvelopeLetter(text: 'Third'),
+                      ],
+                      letterActions: [
+                        LetterActionButton(
+                          icon: const IconData(
+                            0xe5cd,
+                            fontFamily: 'MaterialIcons',
+                          ),
+                          semanticLabel: 'Close',
+                          onPressed: controller.close,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        // At 0.92 the first two papers are open, but the third has barely
+        // started unfolding so the action bar must not appear yet.
+        controller.value = 0.92;
+        await tester.pump();
+        expect(find.byType(LetterActionButton), findsNothing);
+
+        controller.open();
+        await tester.pumpAndSettle();
+        expect(find.byType(LetterActionButton), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'letterActions anchors to outer edge of multi-letter spread and switches corners',
+      (tester) async {
+        final controller = AnimatedEnvelopeController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 200),
+        );
+        addTearDown(controller.dispose);
+
+        var alignment = LetterActionBarAlignment.topLeft;
+        var tapped = 0;
+
+        late StateSetter rebuild;
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Overlay(
+              initialEntries: [
+                OverlayEntry(
+                  builder: (context) => StatefulBuilder(
+                    builder: (context, setState) {
+                      rebuild = setState;
+                      return Center(
+                        child: AnimatedEnvelopeWidget(
+                          controller: controller,
+                          width: 240,
+                          height: 150,
+                          fullLetterHeight: 360,
+                          letterSpread: 1.0,
+                          letterActionBarAlignment: alignment,
+                          letters: const [
+                            EnvelopeLetter(text: 'Left'),
+                            EnvelopeLetter(text: 'Middle'),
+                            EnvelopeLetter(text: 'Right'),
+                          ],
+                          letterActions: [
+                            LetterActionButton(
+                              icon: const IconData(
+                                0xe838,
+                                fontFamily: 'MaterialIcons',
+                              ),
+                              semanticLabel: 'Action',
+                              onPressed: () => tapped++,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        controller.open();
+        await tester.pumpAndSettle();
+
+        final center = tester.getCenter(find.byType(AnimatedEnvelopeWidget));
+        // For topLeft, the button sits to the left of the leftmost paper
+        // (left of center.dx - 1.5 * 240).
+        final topLeftPos = tester.getCenter(find.bySemanticsLabel('Action'));
+        expect(topLeftPos.dx, lessThan(center.dx - 240));
+        await tester.tap(find.bySemanticsLabel('Action'));
+        await tester.pump();
+        expect(tapped, 1);
+
+        // Switch to topRight while open: button moves to the right of the
+        // rightmost paper.
+        rebuild(() => alignment = LetterActionBarAlignment.topRight);
+        await tester.pumpAndSettle();
+        final topRightPos = tester.getCenter(find.bySemanticsLabel('Action'));
+        expect(topRightPos.dx, greaterThan(center.dx + 240));
+        await tester.tap(find.bySemanticsLabel('Action'));
+        await tester.pump();
+        expect(tapped, 2);
+
+        // Switch to bottomLeft while open: button moves to the left of the
+        // leftmost paper at the bottom.
+        rebuild(() => alignment = LetterActionBarAlignment.bottomLeft);
+        await tester.pumpAndSettle();
+        final bottomLeftPos = tester.getCenter(find.bySemanticsLabel('Action'));
+        expect(bottomLeftPos.dx, lessThan(center.dx - 240));
+        expect(bottomLeftPos.dy, greaterThan(topLeftPos.dy));
+      },
+    );
+
+    testWidgets(
+      'per-letter EnvelopeLetter.actions animate per sheet and respond to taps',
+      (tester) async {
+        final controller = AnimatedEnvelopeController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 600),
+        );
+        addTearDown(controller.dispose);
+
+        var firstTaps = 0;
+        var secondTaps = 0;
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Overlay(
+              initialEntries: [
+                OverlayEntry(
+                  builder: (context) => Center(
+                    child: AnimatedEnvelopeWidget(
+                      controller: controller,
+                      width: 240,
+                      height: 150,
+                      fullLetterHeight: 360,
+                      letterSpread: 1.1,
+                      letters: [
+                        EnvelopeLetter(
+                          text: 'First',
+                          actionBarAlignment: LetterActionBarAlignment.topLeft,
+                          actions: [
+                            LetterActionButton(
+                              icon: const IconData(
+                                0xe838,
+                                fontFamily: 'MaterialIcons',
+                              ),
+                              semanticLabel: 'First action',
+                              onPressed: () => firstTaps++,
+                            ),
+                          ],
+                        ),
+                        EnvelopeLetter(
+                          text: 'Second',
+                          actionBarAlignment: LetterActionBarAlignment.topRight,
+                          actions: [
+                            LetterActionButton(
+                              icon: const IconData(
+                                0xe838,
+                                fontFamily: 'MaterialIcons',
+                              ),
+                              semanticLabel: 'Second action',
+                              onPressed: () => secondTaps++,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        // Midway through: only the first paper has unfolded, so only its
+        // action bar should be present.
+        controller.value = 0.66;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.bySemanticsLabel('First action'), findsOneWidget);
+        expect(find.bySemanticsLabel('Second action'), findsNothing);
+
+        // Fully open: both sheets' action bars are visible and interactive.
+        controller.open();
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('First action'), findsOneWidget);
+        expect(find.bySemanticsLabel('Second action'), findsOneWidget);
+
+        await tester.tap(find.bySemanticsLabel('First action'));
+        await tester.tap(find.bySemanticsLabel('Second action'));
+        await tester.pump();
+        expect(firstTaps, 1);
+        expect(secondTaps, 1);
+
+        // Closing dismisses all action bars cleanly.
+        controller.close();
+        await tester.pumpAndSettle();
+        expect(find.byType(LetterActionButton), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'per-letter actionBarAlignment can be changed independently per sheet',
+      (tester) async {
+        final controller = AnimatedEnvelopeController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 200),
+        );
+        addTearDown(controller.dispose);
+
+        var page1Align = LetterActionBarAlignment.topLeft;
+        var page2Align = LetterActionBarAlignment.bottomRight;
+        late StateSetter rebuild;
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Overlay(
+              initialEntries: [
+                OverlayEntry(
+                  builder: (context) => StatefulBuilder(
+                    builder: (context, setState) {
+                      rebuild = setState;
+                      return Center(
+                        child: AnimatedEnvelopeWidget(
+                          controller: controller,
+                          width: 240,
+                          height: 150,
+                          fullLetterHeight: 360,
+                          letterSpread: 1.48,
+                          letters: [
+                            EnvelopeLetter(
+                              text: 'Page 1',
+                              actionBarAlignment: page1Align,
+                              actions: [
+                                LetterActionButton(
+                                  icon: const IconData(
+                                    0xe838,
+                                    fontFamily: 'MaterialIcons',
+                                  ),
+                                  semanticLabel: 'Page 1 btn',
+                                  onPressed: () {},
+                                ),
+                              ],
+                            ),
+                            EnvelopeLetter(
+                              text: 'Page 2',
+                              actionBarAlignment: page2Align,
+                              actions: [
+                                LetterActionButton(
+                                  icon: const IconData(
+                                    0xe838,
+                                    fontFamily: 'MaterialIcons',
+                                  ),
+                                  semanticLabel: 'Page 2 btn',
+                                  onPressed: () {},
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        controller.open();
+        await tester.pumpAndSettle();
+
+        final p1Initial = tester.getCenter(find.bySemanticsLabel('Page 1 btn'));
+        final p2Initial = tester.getCenter(find.bySemanticsLabel('Page 2 btn'));
+
+        // Move Page 1 from topLeft -> bottomRight while leaving Page 2 fixed.
+        rebuild(() => page1Align = LetterActionBarAlignment.bottomRight);
+        await tester.pumpAndSettle();
+
+        final p1Moved = tester.getCenter(find.bySemanticsLabel('Page 1 btn'));
+        final p2Unchanged = tester.getCenter(
+          find.bySemanticsLabel('Page 2 btn'),
+        );
+
+        expect(p1Moved.dx, greaterThan(p1Initial.dx));
+        expect(p1Moved.dy, greaterThan(p1Initial.dy));
+        expect(p2Unchanged, equals(p2Initial));
+      },
+    );
+
+    testWidgets(
+      'global letterActions sits further outer when sharing a corner with a sheet action bar',
+      (tester) async {
+        for (final align in [
+          LetterActionBarAlignment.topRight,
+          LetterActionBarAlignment.topLeft,
+        ]) {
+          final controller = AnimatedEnvelopeController(
+            vsync: const TestVSync(),
+            duration: const Duration(milliseconds: 200),
+          );
+          addTearDown(controller.dispose);
+
+          var sheetTapped = 0;
+          var globalTapped = 0;
+
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Overlay(
+                key: ValueKey(align),
+                initialEntries: [
+                  OverlayEntry(
+                    builder: (context) => Center(
+                      child: AnimatedEnvelopeWidget(
+                        controller: controller,
+                        width: 240,
+                        height: 150,
+                        fullLetterHeight: 360,
+                        letterSpread: 1.1,
+                        letterActionBarAlignment: align,
+                        letterActions: [
+                          LetterActionButton(
+                            icon: const IconData(
+                              0xe5cd,
+                              fontFamily: 'MaterialIcons',
+                            ),
+                            semanticLabel: 'Global action',
+                            onPressed: () => globalTapped++,
+                          ),
+                        ],
+                        letters: [
+                          EnvelopeLetter(
+                            text: 'Left',
+                            actionBarAlignment: align,
+                            actions: [
+                              LetterActionButton(
+                                icon: const IconData(
+                                  0xe838,
+                                  fontFamily: 'MaterialIcons',
+                                ),
+                                semanticLabel: 'Left sheet action',
+                                onPressed: () => sheetTapped++,
+                              ),
+                            ],
+                          ),
+                          EnvelopeLetter(
+                            text: 'Right',
+                            actionBarAlignment: align,
+                            actions: [
+                              LetterActionButton(
+                                icon: const IconData(
+                                  0xe838,
+                                  fontFamily: 'MaterialIcons',
+                                ),
+                                semanticLabel: 'Right sheet action',
+                                onPressed: () => sheetTapped++,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+
+          controller.open();
+          await tester.pumpAndSettle();
+
+          final outerSheetLabel = align.isLeft
+              ? 'Left sheet action'
+              : 'Right sheet action';
+          final sheetCenter = tester.getCenter(
+            find.bySemanticsLabel(outerSheetLabel),
+          );
+          final globalCenter = tester.getCenter(
+            find.bySemanticsLabel('Global action'),
+          );
+
+          // Global bar sits strictly further outer than the sheet bar and
+          // both remain independently tappable.
+          if (align.isLeft) {
+            expect(globalCenter.dx, lessThan(sheetCenter.dx - 40));
+          } else {
+            expect(globalCenter.dx, greaterThan(sheetCenter.dx + 40));
+          }
+
+          await tester.tap(find.bySemanticsLabel(outerSheetLabel));
+          await tester.tap(find.bySemanticsLabel('Global action'));
+          await tester.pump();
+          expect(sheetTapped, 1);
+          expect(globalTapped, 1);
+        }
+      },
+    );
+
+    testWidgets('letterActions asserts when multiple letters overlap', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: AnimatedEnvelopeWidget(
+            letters: [
+              EnvelopeLetter(text: 'First'),
+              EnvelopeLetter(text: 'Second'),
+            ],
+            letterActions: [SizedBox()],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isAssertionError);
+
+      // Single-letter list and non-overlapping spread are allowed.
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: AnimatedEnvelopeWidget(
+            letters: [EnvelopeLetter(text: 'Only one')],
+            letterActions: [SizedBox()],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: AnimatedEnvelopeWidget(
+            letterSpread: 1.0,
+            letters: [
+              EnvelopeLetter(text: 'First'),
+              EnvelopeLetter(text: 'Second'),
+            ],
+            letterActions: [SizedBox()],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'per-sheet action config asserts when multiple letters overlap',
+      (tester) async {
+        await tester.pumpWidget(
+          const Directionality(
+            textDirection: TextDirection.ltr,
+            child: AnimatedEnvelopeWidget(
+              letters: [
+                EnvelopeLetter(text: 'First', actions: [SizedBox()]),
+                EnvelopeLetter(text: 'Second'),
+              ],
+            ),
+          ),
+        );
+        expect(tester.takeException(), isAssertionError);
+
+        await tester.pumpWidget(
+          const Directionality(
+            textDirection: TextDirection.ltr,
+            child: AnimatedEnvelopeWidget(
+              letters: [
+                EnvelopeLetter(
+                  text: 'First',
+                  actionBarAlignment: LetterActionBarAlignment.topLeft,
+                ),
+                EnvelopeLetter(text: 'Second'),
+              ],
+            ),
+          ),
+        );
+        expect(tester.takeException(), isAssertionError);
+
+        // Single-sheet list with actions is allowed even with default spread.
+        await tester.pumpWidget(
+          const Directionality(
+            textDirection: TextDirection.ltr,
+            child: AnimatedEnvelopeWidget(
+              letters: [
+                EnvelopeLetter(text: 'Only one', actions: [SizedBox()]),
+              ],
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'multi-page open/close animation with topRight and per-sheet action bars has no layer errors',
+      (tester) async {
+        final controller = AnimatedEnvelopeController(
+          vsync: const TestVSync(),
+          duration: const Duration(milliseconds: 600),
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Overlay(
+              initialEntries: [
+                OverlayEntry(
+                  builder: (context) => Center(
+                    child: AnimatedEnvelopeWidget(
+                      controller: controller,
+                      width: 260,
+                      height: 155,
+                      fullLetterHeight: 390,
+                      letterSpread: 1.28,
+                      letterActionBarAlignment:
+                          LetterActionBarAlignment.topRight,
+                      letterActions: [
+                        LetterActionButton(
+                          icon: const IconData(
+                            0xe5cd,
+                            fontFamily: 'MaterialIcons',
+                          ),
+                          semanticLabel: 'Close',
+                          onPressed: controller.close,
+                        ),
+                      ],
+                      letters: [
+                        EnvelopeLetter(
+                          text: 'Page 1',
+                          actionBarAlignment:
+                              LetterActionBarAlignment.bottomRight,
+                          actions: [
+                            LetterActionButton(
+                              icon: const IconData(
+                                0xe838,
+                                fontFamily: 'MaterialIcons',
+                              ),
+                              semanticLabel: 'Page 1 action',
+                              onPressed: () {},
+                            ),
+                          ],
+                        ),
+                        EnvelopeLetter(
+                          text: 'Page 2',
+                          actionBarAlignment: LetterActionBarAlignment.topRight,
+                          actions: [
+                            LetterActionButton(
+                              icon: const IconData(
+                                0xe838,
+                                fontFamily: 'MaterialIcons',
+                              ),
+                              semanticLabel: 'Page 2 action',
+                              onPressed: () {},
+                            ),
+                          ],
+                        ),
+                        const EnvelopeLetter(text: 'Page 3'),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        controller.open();
+        // Step frame-by-frame across the entire open animation so every
+        // insideLetters -> outLetters transition is painted.
+        for (var i = 0; i < 45; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await tester.pumpAndSettle();
+
+        expect(find.bySemanticsLabel('Close'), findsOneWidget);
+        expect(find.bySemanticsLabel('Page 1 action'), findsOneWidget);
+        expect(find.bySemanticsLabel('Page 2 action'), findsOneWidget);
+
+        controller.close();
+        for (var i = 0; i < 45; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(LetterActionButton), findsNothing);
+      },
+    );
+
     testWidgets('letter remains visible until top flap finishes closing', (
       tester,
     ) async {
