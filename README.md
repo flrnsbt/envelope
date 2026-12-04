@@ -5,6 +5,9 @@ letters with Flutter widgets and custom painters. Use `AnimatedEnvelopeWidget`
 for an interactive envelope that opens to reveal a letter, or use the static
 widgets to build your own layered composition.
 
+**[Live demo](https://flrnsbt.github.io/envelope/)** — try the example app in
+your browser (WASM build hosted on GitHub Pages).
+
 ## Features
 
 - Animated opening and closing sequence: the wax seal lifts away, the flap

@@ -1,6 +1,8 @@
 name: envelope
 description: A Flutter package for customizable animated and static envelopes, wax seals, and letters.
 version: 0.0.1
+homepage: https://flrnsbt.github.io/envelope/
+repository: https://github.com/flrnsbt/envelope
 
 topics:
   - flutter
